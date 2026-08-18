@@ -11,7 +11,6 @@
 /.claude
 .vscode
 *.zip
-CLAUDE.md
 /.pnp
 .pnp.*
 .yarn/*
@@ -56,5 +55,3 @@ scrape/*
 
 # Local Netlify folder
 .netlify
-
-/docs/*
