@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isServiceRole } from "../_shared/auth.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
@@ -138,21 +139,6 @@ async function processDeckCards(supabase, deck, deckDetails) {
         throw new Error(`Failed to upsert cards: ${cardsError.message} - ${cardsError.hint || ''}`);
       }
     }
-    const cardIds = cardsToUpsert.map((c)=>c.id);
-    const cacheUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/cache-images`;
-    fetch(cacheUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        cardIds: cardIds
-      })
-    }).catch((err)=>{
-      console.warn('Image cache trigger failed (non-blocking):', err.message);
-    });
-    console.log(`Triggered image caching for ${cardIds.length} cards`);
   }
   if (deckCardsToInsert.length > 0) {
     for(let i = 0; i < deckCardsToInsert.length; i += BATCH_SIZE){
@@ -182,6 +168,18 @@ serve(async (req)=>{
       headers: corsHeaders
     });
   }
+  if (!await isServiceRole(req)) {
+    return new Response(JSON.stringify({
+      success: false,
+      error: "Unauthorized"
+    }), {
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json"
+      },
+      status: 401
+    });
+  }
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const supabase = createClient(supabaseUrl, supabaseKey);
@@ -189,6 +187,7 @@ serve(async (req)=>{
   let logId = null;
   let bookmarkId = "xpGzQ";
   try {
+    // Callers cannot choose the list: with handleDeletions, another list would delete every deck not in it.
     bookmarkId = Deno.env.get("MOXFIELD_BOOKMARK_ID") || "xpGzQ";
     let pageSize = 101;
     let fetchCards = false;
@@ -197,12 +196,10 @@ serve(async (req)=>{
     let forceRefresh = false;
     // Parse request parameters
     const url = new URL(req.url);
-    const queryBookmarkId = url.searchParams.get("bookmarkId");
     const queryFetchCards = url.searchParams.get("fetchCards");
     const queryMaxDecks = url.searchParams.get("maxDecks");
     const queryHandleDeletions = url.searchParams.get("handleDeletions");
     const queryForceRefresh = url.searchParams.get("forceRefresh");
-    if (queryBookmarkId) bookmarkId = queryBookmarkId;
     if (queryFetchCards === "true") fetchCards = true;
     if (queryMaxDecks) maxDecksToFetch = parseInt(queryMaxDecks);
     if (queryHandleDeletions === "true") handleDeletions = true;
@@ -211,7 +208,6 @@ serve(async (req)=>{
     if (req.body) {
       try {
         const body = await req.json();
-        if (body.bookmarkId) bookmarkId = body.bookmarkId;
         if (body.pageSize) pageSize = body.pageSize;
         if (body.fetchCards !== undefined) fetchCards = body.fetchCards;
         if (body.maxDecks) maxDecksToFetch = body.maxDecks;
@@ -283,7 +279,8 @@ serve(async (req)=>{
     }
     // ===== Handle deletions if requested =====
     let deletedCount = 0;
-    if (handleDeletions) {
+    // An empty list (Moxfield glitch) would otherwise delete every stored deck.
+    if (handleDeletions && moxfieldDeckIds.length > 0) {
       const { data: allStoredDecks } = await supabase.from('moxfield_decks').select('moxfield_id, name');
       const removedDecks = allStoredDecks?.filter((d)=>!moxfieldDeckIds.includes(d.moxfield_id)) || [];
       if (removedDecks.length > 0) {
