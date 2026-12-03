@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server'
+import { requireModerator } from '@/lib/auth/api'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
+  const auth = await requireModerator()
+  if (!auth.ok) return auth.response
+
   try {
-    const params = await request.json()
+    // Forward only what the sync page sends: other mox-scraper options (deletions, list ID) stay server-side.
+    const { fetchCards, maxDecks } = await request.json()
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -19,7 +24,7 @@ export async function POST(request: Request) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${supabaseKey}`,
       },
-      body: JSON.stringify(params),
+      body: JSON.stringify({ fetchCards, maxDecks }),
     })
 
     const data = await response.json()
