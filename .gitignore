@@ -3,7 +3,8 @@
 # dependencies
 /node_modules
 /react-email
-/supabase
+/supabase/*
+!/supabase/functions/
 /scripts
 /files
 /decks
