@@ -1,28 +1,44 @@
 // Run: deno test --no-config --allow-env supabase/functions/_shared/auth_test.ts
 import { isServiceRole } from "./auth.ts";
 
-const req = (auth?: string) => new Request("http://x", { headers: auth ? { Authorization: auth } : {} });
+const req = (headers: Record<string, string>) => new Request("http://x", { headers });
 
-Deno.test("only the exact service-role key passes", async () => {
-  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-key");
-  const cases: [string | undefined, boolean][] = [
-    [undefined, false],
-    ["", false],
-    ["Bearer ", false],
-    ["Bearer anon-key", false],
-    ["Bearer service-ke", false],
-    ["Bearer service-keyX", false],
-    ["service-key", true], // bare key, no scheme
-    ["Bearer service-key", true],
-    ["bearer service-key", true],
-  ];
-  for (const [auth, want] of cases) {
-    if (await isServiceRole(req(auth)) !== want) throw new Error(`${auth} should be ${want}`);
-  }
+async function expect(headers: Record<string, string>, want: boolean) {
+  if (await isServiceRole(req(headers)) !== want) throw new Error(`${JSON.stringify(headers)} should be ${want}`);
+}
+
+Deno.test("legacy key only: exact match on either header", async () => {
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "legacy-key");
+  Deno.env.delete("SUPABASE_SECRET_KEYS");
+  await expect({}, false);
+  await expect({ Authorization: "Bearer " }, false);
+  await expect({ Authorization: "Bearer anon-key" }, false);
+  await expect({ Authorization: "Bearer legacy-ke" }, false);
+  await expect({ Authorization: "Bearer legacy-keyX" }, false);
+  await expect({ apikey: "anon-key", Authorization: "Bearer user-jwt" }, false);
+  await expect({ Authorization: "Bearer legacy-key" }, true);
+  await expect({ Authorization: "bearer legacy-key" }, true);
+  await expect({ apikey: "legacy-key" }, true);
+  await expect({ apikey: "anon-key", Authorization: "Bearer legacy-key" }, true);
 });
 
-Deno.test("refuses everything when the key is not configured", async () => {
+Deno.test("new secret keys from SUPABASE_SECRET_KEYS", async () => {
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "legacy-key");
+  Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ default: "sb_secret_abc", cron: "sb_secret_def" }));
+  await expect({ apikey: "sb_secret_abc" }, true);
+  await expect({ apikey: "sb_secret_def" }, true);
+  await expect({ Authorization: "Bearer sb_secret_abc" }, true);
+  await expect({ apikey: "sb_secret_ab" }, false);
+  await expect({ apikey: "sb_publishable_abc" }, false);
+  await expect({ Authorization: "Bearer legacy-key" }, true); // legacy still works during migration
+});
+
+Deno.test("refuses everything when no key is configured or the JSON is bad", async () => {
   Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY");
-  if (await isServiceRole(req("Bearer "))) throw new Error("empty key must not pass");
-  if (await isServiceRole(req("Bearer undefined"))) throw new Error("missing key must not pass");
+  Deno.env.set("SUPABASE_SECRET_KEYS", "not json");
+  await expect({ Authorization: "Bearer " }, false);
+  await expect({ apikey: "undefined" }, false);
+  await expect({ apikey: "not json" }, false);
+  Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ empty: "", num: 1 }));
+  await expect({ apikey: "1" }, false);
 });
