@@ -33,8 +33,20 @@ Deno.test("new secret keys from SUPABASE_SECRET_KEYS", async () => {
   await expect({ Authorization: "Bearer legacy-key" }, true); // legacy still works during migration
 });
 
+Deno.test("LEGACY_SERVICE_ROLE_KEY is accepted alongside the platform keys", async () => {
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "platform-key");
+  Deno.env.set("LEGACY_SERVICE_ROLE_KEY", "old-legacy-key");
+  Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ default: "sb_secret_abc" }));
+  await expect({ Authorization: "Bearer old-legacy-key" }, true);
+  await expect({ Authorization: "Bearer platform-key" }, true);
+  await expect({ apikey: "sb_secret_abc" }, true);
+  await expect({ Authorization: "Bearer old-legacy-ke" }, false);
+  Deno.env.delete("LEGACY_SERVICE_ROLE_KEY");
+});
+
 Deno.test("refuses everything when no key is configured or the JSON is bad", async () => {
   Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY");
+  Deno.env.delete("LEGACY_SERVICE_ROLE_KEY");
   Deno.env.set("SUPABASE_SECRET_KEYS", "not json");
   await expect({ Authorization: "Bearer " }, false);
   await expect({ apikey: "undefined" }, false);

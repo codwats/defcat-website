@@ -3,7 +3,9 @@
 // (retired early 2027) and the new sb_secret_ keys, which are not JWTs, so deploy with
 // verify_jwt off and rely on this check.
 function secretKeys(): string[] {
-  const keys: unknown[] = [Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")];
+  // shortcut: LEGACY_SERVICE_ROLE_KEY is a custom secret holding the legacy key, because once new keys exist
+  // the platform's SUPABASE_SERVICE_ROLE_KEY no longer matches it. Remove when defcatmtg.com sends sb_secret_ (before 2027).
+  const keys: unknown[] = [Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), Deno.env.get("LEGACY_SERVICE_ROLE_KEY")];
   try {
     keys.push(...Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")));
   } catch {
