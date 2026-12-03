@@ -193,17 +193,18 @@ serve(async (req)=>{
     let pageSize = 101;
     let fetchCards = false;
     let maxDecksToFetch = null;
-    let handleDeletions = false;
+    // shortcut: deletions are off for every caller. A stale Moxfield list (25 Nov - 3 Dec) made them delete
+    // 57 live decks, and /api/admin/moxfield-sync forwards any body unauthenticated. Re-enable behind a
+    // shrink check once the admin routes are guarded.
+    const handleDeletions = false;
     let forceRefresh = false;
     // Parse request parameters
     const url = new URL(req.url);
     const queryFetchCards = url.searchParams.get("fetchCards");
     const queryMaxDecks = url.searchParams.get("maxDecks");
-    const queryHandleDeletions = url.searchParams.get("handleDeletions");
     const queryForceRefresh = url.searchParams.get("forceRefresh");
     if (queryFetchCards === "true") fetchCards = true;
     if (queryMaxDecks) maxDecksToFetch = parseInt(queryMaxDecks);
-    if (queryHandleDeletions === "true") handleDeletions = true;
     if (queryForceRefresh === "true") forceRefresh = true;
     // Check request body
     if (req.body) {
@@ -212,7 +213,6 @@ serve(async (req)=>{
         if (body.pageSize) pageSize = body.pageSize;
         if (body.fetchCards !== undefined) fetchCards = body.fetchCards;
         if (body.maxDecks) maxDecksToFetch = body.maxDecks;
-        if (body.handleDeletions !== undefined) handleDeletions = body.handleDeletions;
         if (body.forceRefresh !== undefined) forceRefresh = body.forceRefresh;
       } catch  {
       // Continue with defaults
