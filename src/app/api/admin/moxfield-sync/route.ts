@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    // Forward only what the sync page sends: other mox-scraper options (deletions, list ID) stay server-side.
+    // Allow-list: callers can never set mox-scraper's other options (deletions, list ID, page size).
     const { fetchCards, maxDecks } = await request.json()
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL

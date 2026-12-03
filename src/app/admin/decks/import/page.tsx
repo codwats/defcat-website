@@ -9,8 +9,6 @@ import { useMoxfieldSync } from '@/lib/hooks/useMoxfield'
 export default function MoxfieldSyncPage() {
   const { sync, isLoading, error, data } = useMoxfieldSync()
 
-  const bookmarkId = 'xpGzQ' // or get from env/config
-
   return (
     <div className="container mx-auto p-8 max-w-4xl">
       <h1 className="text-3xl font-bold mb-8">Moxfield Sync</h1>
@@ -23,7 +21,7 @@ export default function MoxfieldSyncPage() {
           </CardHeader>
           <CardContent>
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: false })}
+              onClick={() => sync({ fetchCards: false })}
               disabled={isLoading}
               className="w-full"
             >
@@ -40,7 +38,7 @@ export default function MoxfieldSyncPage() {
           </CardHeader>
           <CardContent>
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: true, maxDecks: 5 })}
+              onClick={() => sync({ fetchCards: true, maxDecks: 5 })}
               disabled={isLoading}
               className="w-full"
             >
@@ -57,7 +55,7 @@ export default function MoxfieldSyncPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: true, maxDecks: 25 })}
+              onClick={() => sync({ fetchCards: true, maxDecks: 25 })}
               disabled={isLoading}
               variant="outline"
               className="w-full"
@@ -65,7 +63,7 @@ export default function MoxfieldSyncPage() {
               25 Decks
             </Button>
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: true, maxDecks: 50 })}
+              onClick={() => sync({ fetchCards: true, maxDecks: 50 })}
               disabled={isLoading}
               variant="outline"
               className="w-full"
@@ -73,7 +71,7 @@ export default function MoxfieldSyncPage() {
               50 Decks
             </Button>
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: true, maxDecks: 100 })}
+              onClick={() => sync({ fetchCards: true, maxDecks: 100 })}
               disabled={isLoading}
               variant="outline"
               className="w-full"
@@ -90,7 +88,7 @@ export default function MoxfieldSyncPage() {
           </CardHeader>
           <CardContent>
             <Button
-              onClick={() => sync({ bookmarkId, fetchCards: true })}
+              onClick={() => sync({ fetchCards: true })}
               disabled={isLoading}
               variant="destructive"
               className="w-full"

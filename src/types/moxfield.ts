@@ -266,10 +266,9 @@ export interface DeckStats {
   manaCurve: { [cmc: number]: number }
 }
 
+// The only fields /api/admin/moxfield-sync forwards; mox-scraper fixes the list ID itself.
 export interface MoxfieldSyncParams {
-  bookmarkId?: string
   fetchCards?: boolean
-  pageSize?: number
   maxDecks?: number | null
 }
 
