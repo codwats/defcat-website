@@ -68,6 +68,7 @@
     ".next/dev/types/**/*.ts"
 , "src/app/decks/[id]/page.tsx.bck"  ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "supabase/functions"
   ]
 }
