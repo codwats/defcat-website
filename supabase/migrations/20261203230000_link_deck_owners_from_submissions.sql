@@ -1,16 +1,15 @@
 -- A submission's deck_list_url names the deck its submitter owns: the built deck once an admin
 -- finishes it, or the submitter's own deck for a roast. Moxfield URLs carry the deck's public_id.
+-- Returns null when submissions from more than one user name the deck: a person must pick.
 create or replace function public.submission_owner_for(p_public_id text)
-returns uuid
+returns text
 language sql
 stable
 as $$
-  select s.user_id
+  select case when count(distinct s.user_id) = 1 then min(s.user_id) end
   from public.deck_submissions s
   where s.user_id is not null
     and substring(s.deck_list_url from '/decks/([A-Za-z0-9_-]+)') = p_public_id
-  order by s.updated_at desc nulls last
-  limit 1
 $$;
 
 -- Insert only: an admin who clears an owner on purpose must not have it put back on update.
