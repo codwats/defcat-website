@@ -44,7 +44,7 @@ sequenceDiagram
 
     Callback->>Callback: Extract patreonId<br>Extract email, full_name<br>Find active membership
 
-    Callback->>Callback: determineTier(pledge_amount_cents)<br>$250+ = ArchMage<br>$165+ = Wizard<br>$50+ = Duke<br>$30+ = Emissary<br>$10+ = Knight<br>$2+ = Citizen
+    Callback->>Callback: determineTier(pledge_amount_cents)<br>$250+ = ArchMage<br>$145+ = Wizard<br>$50+ = Duke<br>$30+ = Emissary<br>$10+ = Knight<br>$2+ = Citizen
 
     Callback->>+AdminClient: Create Admin Client<br>(Service Role)
 
@@ -99,10 +99,10 @@ sequenceDiagram
 flowchart TD
     Start[Pledge Amount in Cents] --> Check250{>= 25000<br>$250?}
     Check250 -->|Yes| ArchMage[ArchMage Tier<br>Highest Tier]
-    Check250 -->|No| Check165{>= 16500<br>$165?}
+    Check250 -->|No| Check145{>= 14500<br>$145?}
 
-    Check165 -->|Yes| Wizard[Wizard Tier]
-    Check165 -->|No| Check50{>= 5000<br>$50?}
+    Check145 -->|Yes| Wizard[Wizard Tier]
+    Check145 -->|No| Check50{>= 5000<br>$50?}
 
     Check50 -->|Yes| Duke[Duke Tier]
     Check50 -->|No| Check30{>= 3000<br>$30?}
@@ -143,7 +143,7 @@ graph LR
         Knight[Knight<br>$10+/month]
         Emissary[Emissary<br>$30+/month]
         Duke[Duke<br>$50+/month]
-        Wizard[Wizard<br>$165+/month]
+        Wizard[Wizard<br>$145+/month]
         ArchMage[ArchMage<br>$250+/month]
     end
 

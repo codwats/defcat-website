@@ -78,7 +78,7 @@ Key-value configuration settings:
 | Tier | Pledge Amount |
 |------|--------------|
 | ArchMage | $250+/month |
-| Wizard | $165+/month |
+| Wizard | $145+/month |
 | Duke | $50+/month |
 | Emissary | $30+/month |
 | Knight | $10+/month |
