@@ -130,7 +130,7 @@ Tiers are determined by the user's monthly pledge amount on Patreon:
 | Knight | $10+ | Basic access + minor credits |
 | Emissary | $30+ | Access to premium decks |
 | Duke | $50+ | Full deck access + credits |
-| Wizard | $165+ | Enhanced credits |
+| Wizard | $145+ | Enhanced credits |
 | ArchMage | $250+ | Maximum credits |
 
 **Note:** Actual credit amounts per tier are configured in the [Benefits Matrix](/admin/settings) and can be adjusted at any time.
