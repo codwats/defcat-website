@@ -48,7 +48,7 @@ async function processBatch(offset: number, batchSize: number) {
   const response = await fetch(edgeFunctionUrl, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      apikey: SERVICE_ROLE_KEY!,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

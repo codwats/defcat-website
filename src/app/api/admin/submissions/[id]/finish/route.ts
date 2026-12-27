@@ -246,7 +246,7 @@ export async function POST(
       fetch(cacheUrl, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ cardIds }),

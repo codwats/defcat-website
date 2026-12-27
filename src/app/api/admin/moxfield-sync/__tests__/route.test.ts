@@ -59,4 +59,12 @@ describe('POST /api/admin/moxfield-sync', () => {
       expect(JSON.parse(init.body)).toEqual({ fetchCards: true, maxDecks: 5 })
     }
   )
+
+  it('sends the key on apikey only, because sb_secret_ keys are not valid Bearer tokens', async () => {
+    as('admin')
+    await call({})
+    const headers = new Headers(fetchMock.mock.calls[0][1].headers)
+    expect(headers.get('apikey')).toBe('test-key')
+    expect(headers.has('Authorization')).toBe(false)
+  })
 })
