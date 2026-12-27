@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
+import type { TablesInsert } from '@/types/supabase/generated'
 
 export const dynamic = 'force-dynamic'
 
@@ -109,18 +110,20 @@ export async function POST(request: NextRequest) {
 
     const { data: targetUser } = await supabase
       .from('profiles')
-      .select('email')
+      .select('email, patreon_tier')
       .eq('id', userId)
       .single()
 
-    await supabase.from('credit_grant_history').insert({
+    // Typed against the schema: the old insert named columns that do not exist and was never saved.
+    const { error: historyError } = await supabase.from('credit_grant_history').insert({
       user_id: userId,
       credit_type: creditType,
       amount: parsedAmount,
-      granted_by: user.id,
-      reason: `Manual grant by admin`,
-      created_at: new Date().toISOString(),
-    })
+      tier: targetUser?.patreon_tier ?? null,
+      notes: `Manual grant by ${user.email ?? user.id}`,
+    } satisfies TablesInsert<'credit_grant_history'>)
+    // The balance already changed: report the missing history row, but do not fail the request.
+    if (historyError) console.error('Failed to log credit grant:', historyError)
 
     return NextResponse.json({
       success: true,
