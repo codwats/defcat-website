@@ -7,11 +7,18 @@ function secretKeys(): string[] {
   // the platform's SUPABASE_SERVICE_ROLE_KEY no longer matches it. Remove when defcatmtg.com sends sb_secret_ (before 2027).
   const keys: unknown[] = [Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), Deno.env.get("LEGACY_SERVICE_ROLE_KEY")];
   try {
-    keys.push(...Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")));
+    const { default: main, ...others } = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    keys.unshift(main, ...Object.values(others));
   } catch {
     // Malformed or absent: fall back to the legacy key only.
   }
   return keys.filter((k): k is string => typeof k === "string" && k.length > 0);
+}
+
+// The key for a function's own database client. New secret keys come first: Supabase documents
+// SUPABASE_SERVICE_ROLE_KEY as a legacy key, so it cannot be relied on once legacy keys are disabled.
+export function databaseKey(): string | undefined {
+  return secretKeys()[0];
 }
 
 async function sha256(s: string): Promise<Uint8Array> {

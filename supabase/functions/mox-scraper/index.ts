@@ -1,7 +1,7 @@
 // Deploy: supabase functions deploy mox-scraper --no-verify-jwt  (the key check is in _shared/auth.ts)
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isServiceRole } from "../_shared/auth.ts";
+import { databaseKey, isServiceRole } from "../_shared/auth.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
@@ -182,7 +182,7 @@ serve(async (req)=>{
     });
   }
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const supabaseKey = databaseKey();
   const supabase = createClient(supabaseUrl, supabaseKey);
   const startTime = Date.now();
   let logId = null;

@@ -1,5 +1,5 @@
 // Run: deno test --no-config --allow-env supabase/functions/_shared/auth_test.ts
-import { isServiceRole } from "./auth.ts";
+import { databaseKey, isServiceRole } from "./auth.ts";
 
 const req = (headers: Record<string, string>) => new Request("http://x", { headers });
 
@@ -53,4 +53,21 @@ Deno.test("refuses everything when no key is configured or the JSON is bad", asy
   await expect({ apikey: "not json" }, false);
   Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ empty: "", num: 1 }));
   await expect({ apikey: "1" }, false);
+});
+
+Deno.test("databaseKey prefers a new secret key and falls back to the legacy one", () => {
+  const check = (want: string | undefined) => {
+    if (databaseKey() !== want) throw new Error(`databaseKey() should be ${want}`);
+  };
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "legacy-key");
+  Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ cron: "sb_secret_def", default: "sb_secret_abc" }));
+  check("sb_secret_abc");
+  Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ cron: "sb_secret_def" })); // no key named default
+  check("sb_secret_def");
+  for (const none of ["{}", "not json"]) {
+    Deno.env.set("SUPABASE_SECRET_KEYS", none);
+    check("legacy-key");
+  }
+  Deno.env.delete("SUPABASE_SECRET_KEYS");
+  check("legacy-key");
 });

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${supabaseKey}`,
+        apikey: supabaseKey, // not Authorization: sb_secret_ keys are not JWTs
       },
       body: JSON.stringify({ fetchCards, maxDecks }),
     })
