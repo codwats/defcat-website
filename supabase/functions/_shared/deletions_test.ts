@@ -20,7 +20,7 @@ Deno.test("normal removal: deletes the stored decks that left the bookmark, and 
   });
 });
 
-Deno.test("decks saved by the Finish button: never deleted, and not counted as removals", () => {
+Deno.test("protected decks: never deleted, and not counted as removals", () => {
   expect({ fetchedIds: ids(100, 3), storedIds: ids(100), keepIds: ["d1", "d50"] }, {
     deleteIds: ["d2"],
     wouldDeleteIds: ["d2"],

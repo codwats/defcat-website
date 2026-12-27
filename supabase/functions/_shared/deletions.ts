@@ -3,7 +3,7 @@
 const MAX_DELETIONS = 5;
 
 // fetchedIds: every entry on the fetched list, also those the sync drops, so they do not look removed.
-// keepIds: decks that may never have been in the bookmark, so missing from it does not mean removed.
+// keepIds: decks that are never deleted, even when they are missing from the list.
 // totalResults: how many decks Moxfield says the list has; NaN if it does not say.
 export function decideDeletions({ scheduled, fetchedIds, totalResults, storedIds, keepIds }: {
   scheduled: boolean;
