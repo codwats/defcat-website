@@ -10,10 +10,11 @@ vi.mock('@/lib/auth/core', async (orig) => ({
 const { POST } = await import('../route')
 
 const fetchMock = vi.fn()
-const call = (body: object) =>
+const call = (body: object, headers?: HeadersInit) =>
   POST(
     new Request('http://test/api/admin/moxfield-sync', {
       method: 'POST',
+      headers,
       body: JSON.stringify(body),
     })
   )
@@ -66,5 +67,13 @@ describe('POST /api/admin/moxfield-sync', () => {
     const headers = new Headers(fetchMock.mock.calls[0][1].headers)
     expect(headers.get('apikey')).toBe('test-key')
     expect(headers.has('Authorization')).toBe(false)
+  })
+
+  it('never sends x-sync-source, the header that lets mox-scraper delete decks', async () => {
+    as('admin')
+    await call({ 'x-sync-source': 'cron' }, { 'x-sync-source': 'cron' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(new Headers(init.headers).has('x-sync-source')).toBe(false)
+    expect(url + init.body).not.toContain('x-sync-source')
   })
 })

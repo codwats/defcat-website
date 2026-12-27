@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { databaseKey, isServiceRole } from "../_shared/auth.ts";
+import { decideDeletions } from "../_shared/deletions.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
@@ -23,7 +24,7 @@ async function logStart(supabase, bookmarkId, pageSize, fetchCards) {
   }).select().single();
   return data?.id ?? null;
 }
-async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetched, cardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedCount, deletedCount) {
+async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetched, cardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedCount, deletedCount, wouldDeleteCount, deletionSkipReason) {
   const durationMs = Date.now() - startTime;
   await supabase.from("update_logs").update({
     status: "success",
@@ -40,7 +41,9 @@ async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetch
       pages_fetched: pagesFetched,
       cards_fetched: cardsFetched,
       changed_count: changedCount,
-      deleted_count: deletedCount
+      deleted_count: deletedCount,
+      would_delete_count: wouldDeleteCount,
+      deletion_skip_reason: deletionSkipReason
     }
   }).eq("id", logId);
 }
@@ -162,6 +165,16 @@ async function processDeckCards(supabase, deck, deckDetails) {
   }
   return deckCardsToInsert.length;
 }
+// Reads until an empty page: Supabase cuts a response off at its row limit (1000 by default) without an error.
+async function readStoredDeckIds(supabase: any) {
+  const ids: string[] = [];
+  while(true){
+    const { data, error } = await supabase.from('moxfield_decks').select('moxfield_id').order('moxfield_id').range(ids.length, ids.length + 999);
+    if (error) throw error;
+    if (data.length === 0) return ids;
+    ids.push(...data.map((d)=>d.moxfield_id));
+  }
+}
 // ===== Main handler =====
 serve(async (req)=>{
   if (req.method === "OPTIONS") {
@@ -188,15 +201,13 @@ serve(async (req)=>{
   let logId = null;
   let bookmarkId = "xpGzQ";
   try {
-    // Callers cannot choose the list: with handleDeletions, another list would delete every deck not in it.
+    // Callers cannot choose the list: another list would make every deck not in it look removed.
     bookmarkId = Deno.env.get("MOXFIELD_BOOKMARK_ID") || "xpGzQ";
     let pageSize = 101;
     let fetchCards = false;
     let maxDecksToFetch = null;
-    // shortcut: deletions are off for every caller. A stale Moxfield list (25 Nov - 3 Dec) made them delete
-    // 57 live decks, and /api/admin/moxfield-sync forwards any body unauthenticated. Re-enable behind a
-    // shrink check once the admin routes are guarded.
-    const handleDeletions = false;
+    // Only the pg_cron job sends this header. Never read it from the body or query string: those carry user input.
+    const scheduled = req.headers.get("x-sync-source") === "cron";
     let forceRefresh = false;
     // Parse request parameters
     const url = new URL(req.url);
@@ -222,6 +233,7 @@ serve(async (req)=>{
     // ===== Fetch all deck metadata from Moxfield =====
     let pageNumber = 1;
     let allDecks = [];
+    let totalResults = 0;
     let hasMorePages = true;
     console.log(`📚 Fetching bookmark ${bookmarkId}...`);
     while(hasMorePages){
@@ -242,6 +254,7 @@ serve(async (req)=>{
       const data = await response.json();
       const decks = data.data.map((item)=>item.deck);
       allDecks = allDecks.concat(decks);
+      totalResults = Math.max(totalResults, data.totalResults ?? NaN);
       console.log(`✓ Page ${pageNumber}/${data.totalPages} - ${decks.length} decks`);
       hasMorePages = pageNumber < data.totalPages;
       pageNumber++;
@@ -278,23 +291,6 @@ serve(async (req)=>{
     } else {
       console.log(`\n📊 Found ${changedDecks.length} new/updated decks (${validDecks.length - changedDecks.length} unchanged)`);
     }
-    // ===== Handle deletions if requested =====
-    let deletedCount = 0;
-    // An empty list (Moxfield glitch) would otherwise delete every stored deck.
-    if (handleDeletions && moxfieldDeckIds.length > 0) {
-      const { data: allStoredDecks } = await supabase.from('moxfield_decks').select('moxfield_id, name');
-      const removedDecks = allStoredDecks?.filter((d)=>!moxfieldDeckIds.includes(d.moxfield_id)) || [];
-      if (removedDecks.length > 0) {
-        console.log(`\n🗑️  Removing ${removedDecks.length} decks no longer in bookmark...`);
-        for (const deck of removedDecks){
-          console.log(`  - DELETED: ${deck.name}`);
-        }
-        const removedIds = removedDecks.map((d)=>d.moxfield_id);
-        await supabase.from('decklist_cards').delete().in('moxfield_deck_id', removedIds);
-        await supabase.from('moxfield_decks').delete().in('moxfield_id', removedIds);
-        deletedCount = removedDecks.length;
-      }
-    }
     // ===== Only transform and insert changed decks =====
     let insertedCount = 0;
     if (changedDecks.length > 0) {
@@ -328,6 +324,36 @@ serve(async (req)=>{
       console.log(`✅ Upserted ${insertedCount} changed decks`);
     } else {
       console.log(`✅ No deck changes to sync`);
+    }
+    // ===== Delete decks that left the bookmark =====
+    // After the upsert, so a run that fails there has deleted nothing.
+    let deletedCount = 0;
+    let wouldDeleteCount = null;
+    let deletionSkipReason = null;
+    try {
+      const { deleteIds, wouldDelete, skipReason } = decideDeletions({
+        scheduled,
+        fetchedIds: allDecks.map((d)=>d.id),
+        totalResults,
+        storedIds: await readStoredDeckIds(supabase)
+      });
+      wouldDeleteCount = wouldDelete;
+      deletionSkipReason = skipReason;
+      if (deleteIds.length > 0) {
+        const { error: cardsError } = await supabase.from('decklist_cards').delete().in('moxfield_deck_id', deleteIds);
+        if (cardsError) throw cardsError;
+        const { data: deletedDecks, error: decksError } = await supabase.from('moxfield_decks').delete().in('moxfield_id', deleteIds).select('name');
+        if (decksError) throw decksError;
+        deletedCount = deletedDecks.length;
+        for (const deck of deletedDecks){
+          console.log(`  - DELETED: ${deck.name}`);
+        }
+      }
+    } catch (error) {
+      deletionSkipReason = `failed: ${error.message}`;
+    }
+    if (deletionSkipReason) {
+      console.log(`\n⚠️  Deleted no decks (${deletionSkipReason}), ${wouldDeleteCount ?? "unknown"} decks not in bookmark`);
     }
     // ===== PHASE 2: Fetch card details (optional) =====
     let totalCardsFetched = 0;
@@ -377,7 +403,7 @@ serve(async (req)=>{
       console.log(`\n✅ Fetched cards for ${decksFetchedCount} decks (${totalCardsFetched} total cards)`);
     }
     if (logId) {
-      await logSuccess(supabase, logId, allDecks.length, insertedCount, pageNumber - 1, totalCardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedDecks.length, deletedCount);
+      await logSuccess(supabase, logId, allDecks.length, insertedCount, pageNumber - 1, totalCardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedDecks.length, deletedCount, wouldDeleteCount, deletionSkipReason);
     }
     return new Response(JSON.stringify({
       success: true,
