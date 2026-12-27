@@ -193,10 +193,11 @@ Click the **View** button to see the deck as users see it on the front-end.
 
 ### Searching for Users
 
-1. Use the search bar at the top to find users by email
-2. Type any part of the email address
-3. Press Enter or click **Search**
-4. Click the **X** button to clear search and return to the default view
+1. Type any part of an email address or Moxfield username in the search bar at the top
+2. The list updates as you type and covers all users
+3. Click the **X** button to clear the search
+
+The list shows 50 users at a time. Use **Previous** and **Next** to see the others.
 
 ### User Information
 

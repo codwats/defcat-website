@@ -9,13 +9,15 @@ export function decideDeletions({ scheduled, fetchedIds, totalResults, storedIds
   fetchedIds: (string | undefined)[];
   totalResults: number;
   storedIds: string[];
-}): { deleteIds: string[]; wouldDelete: number; skipReason: string | null } {
+}): { deleteIds: string[]; wouldDeleteIds: string[]; skipReason: string | null } {
   const fetched = new Set(fetchedIds.filter(Boolean));
   const missing = storedIds.filter((id) => !fetched.has(id));
   let skipReason = null;
   if (fetched.size === 0) {
     skipReason = "empty list";
-  } else if (!(fetched.size >= totalResults)) { // not "<": an unknown total is NaN and must also skip
+  } else if (Number.isNaN(totalResults)) {
+    skipReason = "Moxfield sent no totalResults";
+  } else if (fetched.size < totalResults) {
     skipReason = `partial fetch: ${fetched.size} of ${totalResults} decks`;
   } else if (fetched.size * 10 < storedIds.length * 9) {
     skipReason = `list shrank: ${fetched.size} fetched, ${storedIds.length} stored`;
@@ -24,5 +26,5 @@ export function decideDeletions({ scheduled, fetchedIds, totalResults, storedIds
   } else if (!scheduled) { // last, so the log of any run shows whether the list passes the checks
     skipReason = "not the scheduled run";
   }
-  return { deleteIds: skipReason ? [] : missing, wouldDelete: missing.length, skipReason };
+  return { deleteIds: skipReason ? [] : missing, wouldDeleteIds: missing, skipReason };
 }

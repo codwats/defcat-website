@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertCircle, CheckCircle2, Coins, Lock, Search, Unlock, UserPlus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { GlowingEffect } from '@/components/ui/glowEffect'
@@ -35,6 +35,27 @@ const PAGE_SIZE = 50
 const literalPattern = (term: string) =>
   `"${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/["\\]/g, '\\$&')}"`
 
+function Notice({ type, text }: { type: 'success' | 'error'; text: string }) {
+  return (
+    <div
+      className={`p-3 rounded-lg flex items-start gap-2 ${
+        type === 'success'
+          ? 'bg-green-500/10 border border-green-500/20'
+          : 'bg-destructive/10 border border-destructive/20'
+      }`}
+    >
+      {type === 'success' ? (
+        <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
+      ) : (
+        <AlertCircle className="h-5 w-5 text-destructive mt-0.5" />
+      )}
+      <p className={`text-sm ${type === 'success' ? 'text-green-500' : 'text-destructive'}`}>
+        {text}
+      </p>
+    </div>
+  )
+}
+
 interface UserRoleManagerProps {
   currentUserRole: UserRole
 }
@@ -46,15 +67,24 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
   const [tierCounts, setTierCounts] = useState<Record<string, number>>({})
   // Bumped after a change, so the current page and filters are fetched again.
   const [reload, setReload] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [tierFilter, setTierFilter] = useState<string | null>(null)
   const [roleFilter, setRoleFilter] = useState<string | null>(null)
+  const query = useMemo(
+    () => ({ searchTerm, tierFilter, roleFilter, page, reload }),
+    [searchTerm, tierFilter, roleFilter, page, reload]
+  )
+  // The query that `users` and `total` answer; until it is the current one, they are out of date.
+  const [answeredQuery, setAnsweredQuery] = useState<typeof query | null>(null)
+  const loading = answeredQuery !== query
   const [message, setMessage] = useState<{
     type: 'success' | 'error'
     text: string
   } | null>(null)
+  // Apart from `message`, so a failed reload does not hide the result of a change.
+  const [usersError, setUsersError] = useState(false)
+  const [countsError, setCountsError] = useState(false)
   const [showAddUser, setShowAddUser] = useState(false)
   const [newUserEmail, setNewUserEmail] = useState('')
   const [newUserRole, setNewUserRole] = useState('user')
@@ -71,13 +101,14 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
     ? ['user', 'admin', 'moderator', 'developer']
     : ['user', 'admin', 'moderator']
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: supabase is a new object each render
   useEffect(() => {
     // An answer that arrives after the query changed is dropped.
     let stale = false
 
+    const { searchTerm, tierFilter, roleFilter, page } = query
+
     const load = async () => {
-      let query = supabase
+      let request = supabase
         .from('profiles')
         .select('id, email, role, patreon_tier, tier_locked, created_at, user_credits(credits)', {
           count: 'exact',
@@ -88,14 +119,14 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
       const term = searchTerm.trim()
       if (term) {
         const pattern = literalPattern(term)
-        query = query.or(`email.imatch.${pattern},moxfield_username.imatch.${pattern}`)
+        request = request.or(`email.imatch.${pattern},moxfield_username.imatch.${pattern}`)
       }
       // A missing tier is "No Tier"; a missing role is a plain user.
-      if (tierFilter === 'none') query = query.is('patreon_tier', null)
-      else if (tierFilter) query = query.eq('patreon_tier', tierFilter)
-      if (roleFilter === 'user') query = query.or('role.is.null,role.eq.user')
-      else if (roleFilter) query = query.eq('role', roleFilter)
-      const profiles = await query
+      if (tierFilter === 'none') request = request.is('patreon_tier', null)
+      else if (tierFilter) request = request.eq('patreon_tier', tierFilter)
+      if (roleFilter === 'user') request = request.or('role.is.null,role.eq.user')
+      else if (roleFilter) request = request.eq('role', roleFilter)
+      const profiles = await request
       // A change can empty the last page: go back one.
       if (page > 0 && (profiles.error?.code === 'PGRST103' || profiles.data?.length === 0)) {
         if (!stale) setPage(page - 1)
@@ -115,6 +146,8 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
       if (submissions.error) throw submissions.error
       if (stale) return
 
+      setAnsweredQuery(query)
+      setUsersError(false)
       setTotal(profiles.count ?? 0)
       setUsers(
         profiles.data.map((profile) => {
@@ -129,21 +162,21 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
       )
     }
 
-    load()
-      .catch(() => {
-        if (!stale) setMessage({ type: 'error', text: 'Failed to load users' })
-      })
-      .finally(() => {
-        if (!stale) setLoading(false)
-      })
+    load().catch(() => {
+      if (stale) return
+      setAnsweredQuery(query)
+      setUsersError(true)
+      setTotal(0)
+      setUsers([])
+    })
 
     return () => {
       stale = true
     }
-  }, [searchTerm, tierFilter, roleFilter, page, reload])
+  }, [supabase, query])
 
   // Totals over every profile, whatever is searched or filtered.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: supabase is a new object each render
+  // biome-ignore lint/correctness/useExhaustiveDependencies(reload): counts again after a change
   useEffect(() => {
     let stale = false
     const countProfiles = () =>
@@ -155,10 +188,9 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
       ...PATREON_TIERS.map((tier) => countProfiles().eq('patreon_tier', tier)),
     ]).then((results) => {
       if (stale) return
-      if (results.some((result) => result.error)) {
-        setMessage({ type: 'error', text: 'Failed to load tier counts' })
-        return
-      }
+      const failed = results.some((result) => result.error)
+      setCountsError(failed)
+      if (failed) return
       const keys = ['all', 'none', ...PATREON_TIERS]
       setTierCounts(Object.fromEntries(keys.map((key, i) => [key, results[i].count ?? 0])))
     })
@@ -166,7 +198,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
     return () => {
       stale = true
     }
-  }, [reload])
+  }, [supabase, reload])
 
   const filterByTier = (tier: string | null) => {
     setTierFilter(tier)
@@ -505,26 +537,9 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
     <div className="space-y-4 col-span-full">
       {/* Search and Controls */}
       <div className="space-y-4">
-        {message && (
-          <div
-            className={`p-3 rounded-lg flex items-start gap-2 ${
-              message.type === 'success'
-                ? 'bg-green-500/10 border border-green-500/20'
-                : 'bg-destructive/10 border border-destructive/20'
-            }`}
-          >
-            {message.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 text-green-500 mt-0.5" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-destructive mt-0.5" />
-            )}
-            <p
-              className={`text-sm ${message.type === 'success' ? 'text-green-500' : 'text-destructive'}`}
-            >
-              {message.text}
-            </p>
-          </div>
-        )}
+        {message && <Notice {...message} />}
+        {usersError && <Notice type="error" text="Failed to load users" />}
+        {countsError && <Notice type="error" text="Failed to load tier counts" />}
 
         <div className="flex items-center gap-2">
           <div className="flex-1 relative">
@@ -703,15 +718,16 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
       {total > 0 && (
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total}{' '}
-            users
+            {loading
+              ? 'Loading users...'
+              : `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + users.length} of ${total} users`}
           </p>
           <div className="flex gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setPage(page - 1)}
-              disabled={page === 0}
+              disabled={loading || page === 0}
             >
               Previous
             </Button>
@@ -719,7 +735,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
               variant="outline"
               size="sm"
               onClick={() => setPage(page + 1)}
-              disabled={(page + 1) * PAGE_SIZE >= total}
+              disabled={loading || (page + 1) * PAGE_SIZE >= total}
             >
               Next
             </Button>
@@ -727,7 +743,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
         </div>
       )}
 
-      {loading ? (
+      {loading && users.length === 0 ? (
         <div className="relative rounded-2xl border p-2 md:rounded-3xl md:p-3">
           <GlowingEffect
             blur={0}
@@ -742,7 +758,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
             <div className="text-center text-muted-foreground">Loading users...</div>
           </Card>
         </div>
-      ) : users.length === 0 ? (
+      ) : usersError ? null : users.length === 0 ? (
         <div className="relative rounded-2xl border p-2 md:rounded-3xl md:p-3">
           <GlowingEffect
             blur={0}
@@ -762,7 +778,9 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
           </Card>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div
+          className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 ${loading ? 'opacity-60' : ''}`}
+        >
           {users.map((user) => (
             <div key={user.id} className="relative rounded-2xl">
               <GlowingEffect
@@ -795,7 +813,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
                       <Select
                         value={user.patreon_tier || 'none'}
                         onValueChange={(newTier) => handleUpdateTier(user.id, newTier)}
-                        disabled={updating}
+                        disabled={updating || loading}
                       >
                         <SelectTrigger className="flex-1 h-8 text-xs">
                           <SelectValue placeholder="Tier" />
@@ -814,7 +832,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
                           type="button"
                           title="Tier locked - click to unlock (will sync from Patreon on next login)"
                           onClick={() => handleUnlockTier(user.id)}
-                          disabled={updating}
+                          disabled={updating || loading}
                           className="p-1 text-amber-400 hover:text-amber-300 disabled:opacity-50"
                         >
                           <Lock className="h-4 w-4" />
@@ -831,7 +849,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
                     <Select
                       value={user.role || 'user'}
                       onValueChange={(newRole) => handleUpdateRole(user.id, newRole)}
-                      disabled={updating}
+                      disabled={updating || loading}
                     >
                       <SelectTrigger className="flex-1 h-8 text-xs">
                         <SelectValue />
@@ -857,6 +875,7 @@ export function UserRoleManager({ currentUserRole }: UserRoleManagerProps) {
                       size="sm"
                       className="h-6 text-xs px-2"
                       onClick={() => setCreditModal({ userId: user.id, email: user.email })}
+                      disabled={updating || loading}
                       aria-label={`Grant credits to ${user.email}`}
                     >
                       <Coins className="h-3 w-3" />

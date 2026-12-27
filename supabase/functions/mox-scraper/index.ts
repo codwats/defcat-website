@@ -24,7 +24,7 @@ async function logStart(supabase, bookmarkId, pageSize, fetchCards) {
   }).select().single();
   return data?.id ?? null;
 }
-async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetched, cardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedCount, deletedCount, wouldDeleteCount, deletionSkipReason) {
+async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetched, cardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedCount, deletion) {
   const durationMs = Date.now() - startTime;
   await supabase.from("update_logs").update({
     status: "success",
@@ -41,9 +41,10 @@ async function logSuccess(supabase, logId, totalDecks, insertedCount, pagesFetch
       pages_fetched: pagesFetched,
       cards_fetched: cardsFetched,
       changed_count: changedCount,
-      deleted_count: deletedCount,
-      would_delete_count: wouldDeleteCount,
-      deletion_skip_reason: deletionSkipReason
+      deleted_count: deletion.deletedCount,
+      would_delete_count: deletion.wouldDeleteIds?.length ?? null,
+      would_delete_ids: deletion.wouldDeleteIds?.slice(0, 50) ?? null,
+      deletion_skip_reason: deletion.skipReason
     }
   }).eq("id", logId);
 }
@@ -325,35 +326,19 @@ serve(async (req)=>{
     } else {
       console.log(`✅ No deck changes to sync`);
     }
-    // ===== Delete decks that left the bookmark =====
-    // After the upsert, so a run that fails there has deleted nothing.
-    let deletedCount = 0;
-    let wouldDeleteCount = null;
-    let deletionSkipReason = null;
+    // ===== Decide which decks left the bookmark =====
+    // Before the slow card phase: a deck saved on the site during it is not in the fetched list and would look removed.
+    // wouldDeleteIds stays null when the stored decks could not be read.
+    const deletion: any = { deletedCount: 0, deleteIds: [], wouldDeleteIds: null, skipReason: null };
     try {
-      const { deleteIds, wouldDelete, skipReason } = decideDeletions({
+      Object.assign(deletion, decideDeletions({
         scheduled,
         fetchedIds: allDecks.map((d)=>d.id),
         totalResults,
         storedIds: await readStoredDeckIds(supabase)
-      });
-      wouldDeleteCount = wouldDelete;
-      deletionSkipReason = skipReason;
-      if (deleteIds.length > 0) {
-        const { error: cardsError } = await supabase.from('decklist_cards').delete().in('moxfield_deck_id', deleteIds);
-        if (cardsError) throw cardsError;
-        const { data: deletedDecks, error: decksError } = await supabase.from('moxfield_decks').delete().in('moxfield_id', deleteIds).select('name');
-        if (decksError) throw decksError;
-        deletedCount = deletedDecks.length;
-        for (const deck of deletedDecks){
-          console.log(`  - DELETED: ${deck.name}`);
-        }
-      }
+      }));
     } catch (error) {
-      deletionSkipReason = `failed: ${error.message}`;
-    }
-    if (deletionSkipReason) {
-      console.log(`\n⚠️  Deleted no decks (${deletionSkipReason}), ${wouldDeleteCount ?? "unknown"} decks not in bookmark`);
+      deletion.skipReason = `failed: ${error.message}`;
     }
     // ===== PHASE 2: Fetch card details (optional) =====
     let totalCardsFetched = 0;
@@ -386,6 +371,7 @@ serve(async (req)=>{
           ...unfetchedDecksList
         ];
       }
+      decksToFetchCards = decksToFetchCards.filter((d)=>!deletion.deleteIds.includes(d.moxfield_id));
       console.log(`Processing ${decksToFetchCards.length} decks for card details...`);
       for (const deck of decksToFetchCards){
         try {
@@ -402,8 +388,25 @@ serve(async (req)=>{
       }
       console.log(`\n✅ Fetched cards for ${decksFetchedCount} decks (${totalCardsFetched} total cards)`);
     }
+    // ===== Delete decks that left the bookmark =====
+    // Last, so a run that fails or is killed earlier has deleted nothing.
+    if (deletion.deleteIds.length > 0) {
+      // One statement: decklist_cards rows go with their deck (ON DELETE CASCADE).
+      const { data: deletedDecks, error } = await supabase.from('moxfield_decks').delete().in('moxfield_id', deletion.deleteIds).select('name');
+      if (error) {
+        deletion.skipReason = `failed: ${error.message}`;
+      } else {
+        deletion.deletedCount = deletedDecks.length;
+        for (const deck of deletedDecks){
+          console.log(`  - DELETED: ${deck.name}`);
+        }
+      }
+    }
+    if (deletion.skipReason) {
+      console.log(`\n⚠️  Deleted no decks (${deletion.skipReason}), ${deletion.wouldDeleteIds?.length ?? "unknown"} decks not in bookmark`);
+    }
     if (logId) {
-      await logSuccess(supabase, logId, allDecks.length, insertedCount, pageNumber - 1, totalCardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedDecks.length, deletedCount, wouldDeleteCount, deletionSkipReason);
+      await logSuccess(supabase, logId, allDecks.length, insertedCount, pageNumber - 1, totalCardsFetched, startTime, bookmarkId, pageSize, fetchCards, changedDecks.length, deletion);
     }
     return new Response(JSON.stringify({
       success: true,
@@ -411,7 +414,9 @@ serve(async (req)=>{
       totalDecks: allDecks.length,
       changedDecks: changedDecks.length,
       unchangedDecks: validDecks.length - changedDecks.length,
-      deletedDecks: deletedCount,
+      deletedDecks: deletion.deletedCount,
+      wouldDeleteDecks: deletion.wouldDeleteIds?.length ?? null,
+      deletionSkipReason: deletion.skipReason,
       insertedCount: insertedCount,
       cardsFetched: totalCardsFetched,
       decksFetchedCount: decksFetchedCount,
