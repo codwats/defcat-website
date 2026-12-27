@@ -127,15 +127,10 @@ export async function POST(request: NextRequest) {
 
     // Check credits and tier requirements (skip for drafts)
     if (!isDraft) {
-      // Check deck credits for current month
-      const currentMonth = new Date()
-      currentMonth.setDate(1)
-      currentMonth.setHours(0, 0, 0, 0)
-      const monthString = currentMonth.toISOString().split('T')[0]
-
+      // Credits are granted by the monthly distribution and tier-change trigger in the database
       const { data: userCredits, error: creditsError } = await supabase
         .from('user_credits')
-        .select('credits, last_granted')
+        .select('credits')
         .eq('user_id', user.id)
         .single()
 
@@ -155,56 +150,8 @@ export async function POST(request: NextRequest) {
 
       // Extract deck credits from JSONB structure
       const credits = userCredits?.credits as { deck?: number; roast?: number } | null
-      const lastGranted = userCredits?.last_granted as { deck?: string; roast?: string } | null
-
-      // Check if credits need to be refreshed for current month
-      const lastDeckGrant = lastGranted?.deck
-      const needsRefresh = !lastDeckGrant || lastDeckGrant < monthString
-
-      // Get tier credit allocation (only for eligible tiers)
       const eligibleTiers = ['Duke', 'Wizard', 'ArchMage']
-      const tierCredits: Record<string, number> = {
-        'Duke': 1,
-        'Wizard': 2,
-        'ArchMage': 3,
-      }
-      const monthlyAllocation = tierCredits[profile.patreon_tier] ?? 0
-
-      let deckCredits = credits?.deck ?? 0
-
-      logger.info('Credit check', {
-        userId: user.id,
-        rawCredits: userCredits?.credits,
-        credits,
-        lastGranted,
-        lastDeckGrant,
-        monthString,
-        needsRefresh,
-        monthlyAllocation,
-        deckCredits,
-        tier: profile.patreon_tier,
-      })
-
-      // If credits need refresh AND user has eligible tier, grant new credits
-      if (needsRefresh && monthlyAllocation > 0) {
-        const newCredits = { ...credits, deck: monthlyAllocation }
-        const newLastGranted = { ...lastGranted, deck: monthString }
-
-        const { error: refreshError } = await supabase
-          .from('user_credits')
-          .upsert({
-            user_id: user.id,
-            credits: newCredits,
-            last_granted: newLastGranted,
-            updated_at: new Date().toISOString(),
-          })
-
-        if (refreshError) {
-          logger.error('Failed to refresh deck credits', refreshError, { userId: user.id })
-        } else {
-          deckCredits = monthlyAllocation
-        }
-      }
+      const deckCredits = credits?.deck ?? 0
 
       // Credits are honored regardless of current tier - if user has credits, they can submit
       if (deckCredits <= 0) {
