@@ -54,3 +54,4 @@ scrape/*
 
 # Local Netlify folder
 .netlify
+deno.lock
