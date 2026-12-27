@@ -5,6 +5,7 @@
 /react-email
 /supabase/*
 !/supabase/functions/
+!/supabase/migrations/
 /scripts
 /files
 /decks
