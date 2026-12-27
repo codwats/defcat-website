@@ -3,15 +3,18 @@
 const MAX_DELETIONS = 5;
 
 // fetchedIds: every entry on the fetched list, also those the sync drops, so they do not look removed.
+// keepIds: decks that may never have been in the bookmark, so missing from it does not mean removed.
 // totalResults: how many decks Moxfield says the list has; NaN if it does not say.
-export function decideDeletions({ scheduled, fetchedIds, totalResults, storedIds }: {
+export function decideDeletions({ scheduled, fetchedIds, totalResults, storedIds, keepIds }: {
   scheduled: boolean;
   fetchedIds: (string | undefined)[];
   totalResults: number;
   storedIds: string[];
+  keepIds: string[];
 }): { deleteIds: string[]; wouldDeleteIds: string[]; skipReason: string | null } {
   const fetched = new Set(fetchedIds.filter(Boolean));
-  const missing = storedIds.filter((id) => !fetched.has(id));
+  const keep = new Set(keepIds);
+  const missing = storedIds.filter((id) => !fetched.has(id) && !keep.has(id));
   let skipReason = null;
   if (fetched.size === 0) {
     skipReason = "empty list";

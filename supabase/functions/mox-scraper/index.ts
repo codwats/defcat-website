@@ -166,11 +166,16 @@ async function processDeckCards(supabase, deck, deckDetails) {
   }
   return deckCardsToInsert.length;
 }
+// The admin Finish button saves decks that may not be in the bookmark. It stores Moxfield's full deck, with boards;
+// entries from the bookmark list have none. The marker goes when the scraper updates the deck from the bookmark.
+const FINISH_MARKER = "raw_data->boards";
 // Reads until an empty page: Supabase cuts a response off at its row limit (1000 by default) without an error.
-async function readStoredDeckIds(supabase: any) {
+async function readStoredDeckIds(supabase: any, savedByFinish = false) {
   const ids: string[] = [];
   while(true){
-    const { data, error } = await supabase.from('moxfield_decks').select('moxfield_id').order('moxfield_id').range(ids.length, ids.length + 999);
+    let query = supabase.from('moxfield_decks').select('moxfield_id');
+    if (savedByFinish) query = query.not(FINISH_MARKER, 'is', null);
+    const { data, error } = await query.order('moxfield_id').range(ids.length, ids.length + 999);
     if (error) throw error;
     if (data.length === 0) return ids;
     ids.push(...data.map((d)=>d.moxfield_id));
@@ -335,7 +340,8 @@ serve(async (req)=>{
         scheduled,
         fetchedIds: allDecks.map((d)=>d.id),
         totalResults,
-        storedIds: await readStoredDeckIds(supabase)
+        storedIds: await readStoredDeckIds(supabase),
+        keepIds: await readStoredDeckIds(supabase, true)
       }));
     } catch (error) {
       deletion.skipReason = `failed: ${error.message}`;
@@ -392,7 +398,8 @@ serve(async (req)=>{
     // Last, so a run that fails or is killed earlier has deleted nothing.
     if (deletion.deleteIds.length > 0) {
       // One statement: decklist_cards rows go with their deck (ON DELETE CASCADE).
-      const { data: deletedDecks, error } = await supabase.from('moxfield_decks').delete().in('moxfield_id', deletion.deleteIds).select('name');
+      // The marker is checked again here, in case someone finished one of these decks during the card phase.
+      const { data: deletedDecks, error } = await supabase.from('moxfield_decks').delete().in('moxfield_id', deletion.deleteIds).is(FINISH_MARKER, null).select('name');
       if (error) {
         deletion.skipReason = `failed: ${error.message}`;
       } else {

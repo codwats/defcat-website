@@ -160,7 +160,7 @@ export async function POST(
       view_count: deckData.viewCount || 0,
       comment_count: deckData.commentCount || 0,
       is_legal: deckData.isLegal ?? true,
-      raw_data: deckData,
+      raw_data: deckData, // mox-scraper never deletes decks whose raw_data has boards; keep them
       owner_profile_id: effectiveOwnerId,
       fetched_at: new Date().toISOString(),
     }
