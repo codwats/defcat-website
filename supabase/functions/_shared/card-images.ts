@@ -1,5 +1,5 @@
 // Copies one card's image from Scryfall to storage and returns the change to its `cards` row.
-type Card = { scryfall_id: string; name: string; layout: string | null; cache_attempts: number | null };
+type Card = { scryfall_id: string; name: string; layout: string | null };
 // Stores the file and returns its public URL; throws if it cannot.
 type Upload = (fileName: string, image: Blob) => Promise<string>;
 
@@ -23,8 +23,8 @@ export async function cacheCard(card: Card, upload: Upload, fetchImage: typeof f
 
   try {
     const front = await copy("front", `${id}.jpg`);
-    // A missing image stays missing, so it counts toward giving up. Other errors may be an outage.
-    if (!front) return { ...tried, cache_error: "Scryfall HTTP 404", cache_attempts: (card.cache_attempts ?? 0) + 1 };
+    // Retried later like any failure: Scryfall may add the image, or the scryfall_id may be corrected.
+    if (!front) return { ...tried, cache_error: "Scryfall HTTP 404" };
 
     const twoSided = TWO_SIDED.includes(card.layout ?? "") || (!card.layout && card.name.includes(" // "));
     const back = twoSided ? await copy("back", `${id}_back.jpg`) : null;

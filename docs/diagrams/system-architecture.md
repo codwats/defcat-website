@@ -88,7 +88,7 @@ graph TB
 
     subgraph "Background Jobs & Scripts"
         FetchDecks[Fetch Decks Script]
-        FetchImages[Fetch Images Script]
+        CacheImages[cache-images Edge Function<br>pg_cron, every 5 min]
         CleanupCache[Cleanup Phantom Cache]
         SeedConfig[Seed Configuration]
         CreditDistribution[Monthly Credit Distribution]
@@ -148,13 +148,14 @@ graph TB
     %% External API Integrations
     AuthAPI --> Patreon
     FetchDecks --> Moxfield
-    FetchImages --> Scryfall
+    CacheImages --> Scryfall
     PublicAPI --> Scryfall
     AdminAPI --> Resend
 
     %% Background Jobs
     FetchDecks --> AdminClient
-    FetchImages --> AdminClient
+    CacheImages --> SupabaseDB
+    CacheImages --> SupabaseStorage
     CleanupCache --> SupabaseStorage
     SeedConfig --> AdminClient
     CreditDistribution --> Functions
@@ -179,7 +180,7 @@ graph TB
     class ServerComponents,ServerClient,ServerAuth,APIAuth,PublicAPI,AdminAPI server
     class SupabaseDB,Tables,Views,Functions,Triggers database
     class SupabaseAuth,SupabaseMiddleware,AdminGuard,RLSPolicies auth
-    class FetchDecks,FetchImages,CleanupCache,SeedConfig,CreditDistribution background
+    class FetchDecks,CacheImages,CleanupCache,SeedConfig,CreditDistribution background
 ```
 
 ## Architecture Highlights
@@ -217,7 +218,7 @@ graph TB
 
 ### Background Processing
 - **Deck Import**: Scheduled Moxfield bookmark sync
-- **Image Caching**: Scryfall image pre-fetch to Supabase Storage
+- **Image Caching**: the `cache-images` Edge Function, run by pg_cron every 5 minutes, copies missing Scryfall images to Supabase Storage
 - **Cache Cleanup**: Remove phantom cached images
 - **Credit Distribution**: Monthly tier-based credit allocation
 

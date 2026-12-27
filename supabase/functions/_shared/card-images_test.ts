@@ -2,7 +2,7 @@
 import { cacheCard } from "./card-images.ts";
 
 const NOW = new Date("2026-12-27T12:00:00Z");
-const card = { id: "Ab1", name: "Sol Ring", scryfall_id: "cd123", layout: "normal", cache_attempts: 0 };
+const card = { id: "Ab1", name: "Sol Ring", scryfall_id: "cd123", layout: "normal" };
 
 // Answers each Scryfall URL with the given status (200 for any not listed) and records what was asked and stored.
 async function run(overrides: Partial<typeof card> | { layout: string | null }, statuses: Record<string, number> = {}) {
@@ -43,15 +43,15 @@ Deno.test("single-faced card: stores the front image and records its URL", async
   });
 });
 
-Deno.test("missing image (404): stores nothing and counts the attempt, so the card is given up after a few", async () => {
-  equal(await run({ cache_attempts: 2 }, { [FRONT]: 404 }), {
+Deno.test("missing image (404): stores nothing and only stamps the try, so the card is retried later", async () => {
+  equal(await run({}, { [FRONT]: 404 }), {
     fetched: [FRONT],
     stored: [],
-    update: { last_cache_attempt_at: "2026-12-27T12:00:00.000Z", cache_error: "Scryfall HTTP 404", cache_attempts: 3 },
+    update: { last_cache_attempt_at: "2026-12-27T12:00:00.000Z", cache_error: "Scryfall HTTP 404" },
   });
 });
 
-Deno.test("outage (503, network error, storage error): records the error without counting the attempt", async () => {
+Deno.test("outage (503, network error, storage error): records the error", async () => {
   const later = (cache_error: string) => ({ last_cache_attempt_at: "2026-12-27T12:00:00.000Z", cache_error });
   equal((await run({}, { [FRONT]: 503 })).update, later("Scryfall HTTP 503"));
 

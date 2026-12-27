@@ -8,28 +8,42 @@ import { cacheCard } from "../_shared/card-images.ts";
 
 const BATCH_SIZE = 100;
 const TIME_BUDGET_MS = 120_000; // answer before the 150s request limit; the next run takes the rest
-const MAX_ATTEMPTS = 3; // missing images only, see _shared/card-images.ts
 const RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000; // Supabase calls; a hung upload must not stall the run before the card is stamped
 
 serve(async (req) => {
   if (!await isServiceRole(req)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, databaseKey()!);
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, databaseKey()!, {
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }) },
+  });
   const startTime = Date.now();
+
+  const logRun = async (run: { status: "success" | "partial" | "error"; [column: string]: unknown }) => {
+    const { error } = await supabase.from("update_logs").insert({
+      operation_type: "image_cache",
+      triggered_by: "scheduled",
+      started_at: new Date(startTime).toISOString(),
+      completed_at: new Date().toISOString(),
+      duration_ms: Date.now() - startTime,
+      ...run,
+    });
+    if (error) console.error("Failed to log the run:", error.message);
+  };
 
   // Cards never tried come first, so failing ones cannot hold up the rest.
   const { data: cards, error } = await supabase
     .from("cards")
-    .select("id, name, scryfall_id, layout, cache_attempts")
+    .select("id, name, scryfall_id, layout")
     .is("cached_image_url", null)
     .not("scryfall_id", "is", null)
-    .or(`cache_attempts.is.null,cache_attempts.lt.${MAX_ATTEMPTS}`)
     .or(`last_cache_attempt_at.is.null,last_cache_attempt_at.lt.${new Date(startTime - RETRY_AFTER_MS).toISOString()}`)
     .order("last_cache_attempt_at", { nullsFirst: true })
     .limit(BATCH_SIZE);
   if (error) {
     console.error("Failed to read uncached cards:", error.message);
+    await logRun({ status: "error", error_message: error.message });
     return Response.json({ error: error.message }, { status: 500 });
   }
 
@@ -43,6 +57,7 @@ serve(async (req) => {
 
   let cached = 0;
   let failed = 0;
+  let lastProblem: string | undefined;
   for (const card of cards) {
     if (Date.now() - startTime > TIME_BUDGET_MS) break;
     const update = await cacheCard(card, upload);
@@ -50,6 +65,7 @@ serve(async (req) => {
     const problem = saveError?.message ?? update.cache_error;
     if (problem) {
       failed++;
+      lastProblem = problem;
       console.error(`${card.name} (${card.id}): ${problem}`);
     } else {
       cached++;
@@ -57,19 +73,14 @@ serve(async (req) => {
   }
 
   if (cached + failed > 0) {
-    const { error: logError } = await supabase.from("update_logs").insert({
-      operation_type: "image_cache",
-      triggered_by: "scheduled",
-      status: failed > 0 ? "partial" : "success",
-      started_at: new Date(startTime).toISOString(),
-      completed_at: new Date().toISOString(),
-      duration_ms: Date.now() - startTime,
+    await logRun({
+      status: failed === 0 ? "success" : cached === 0 ? "error" : "partial",
+      error_message: lastProblem,
       total_items: cards.length,
       processed_count: cached + failed,
       success_count: cached,
       failed_count: failed,
     });
-    if (logError) console.error("Failed to log the run:", logError.message);
   }
 
   return Response.json({ processed: cached + failed, cached, failed });
