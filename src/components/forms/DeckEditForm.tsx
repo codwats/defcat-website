@@ -130,9 +130,6 @@ export function DeckEditForm({ deck }: DeckEditFormProps) {
         if (result.newCardsCreated > 0) {
           message += ` ${result.newCardsCreated} new commander(s) added to database.`
         }
-        if (result.imageCacheTriggered) {
-          message += ' Image caching triggered.'
-        }
         
         alert(message)
       } else {

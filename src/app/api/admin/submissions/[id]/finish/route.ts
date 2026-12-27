@@ -238,23 +238,6 @@ export async function POST(
       }
     }
 
-    // Trigger image caching (fire and forget)
-    if (cardsToUpsert.length > 0) {
-      const cardIds = cardsToUpsert.map((c) => c.id)
-      const cacheUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/cache-images`
-
-      fetch(cacheUrl, {
-        method: 'POST',
-        headers: {
-          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ cardIds }),
-      }).catch((err) => {
-        console.warn('Image cache trigger failed (non-blocking):', err.message)
-      })
-    }
-
     // Update submission status to completed
     const { error: updateError } = await adminSupabase
       .from('deck_submissions')
