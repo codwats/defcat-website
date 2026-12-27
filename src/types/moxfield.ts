@@ -1,4 +1,3 @@
-
 export interface MoxfieldDeck {
   id: string
   name: string
@@ -293,47 +292,47 @@ export interface SyncStatus {
 }
 
 export interface RawMoxData {
-    id:                       string;
-    name:                     string;
-    colors:                   string[];
-    format:                   string;
-    authors:                  CreatedByUser[];
-    bracket:                  number;
-    isLegal:                  boolean;
-    hubNames:                 any[];
-    isShared:                 boolean;
-    publicID:                 string;
-    hasPrimer:                boolean;
-    likeCount:                number;
-    publicURL:                string;
-    viewCount:                number;
-    commanders:               Commander[];
-    mainCardID:               string;
-    visibility:               string;
-    autoBracket:              number;
-    commentCount:             number;
-    createdAtUTC:             Date;
-    bookmarkCount:            number;
-    colorIdentity:            string[];
-    createdByUser:            CreatedByUser;
-    authorsCanEdit:           boolean;
-    ignoreBrackets:           boolean;
-    mainboardCount:           number;
-    sideboardCount:           number;
-    maybeboardCount:          number;
-    sfwCommentCount:          number;
-    colorPercentages:         ColorPercentages;
-    lastUpdatedAtUTC:         Date;
-    areCommentsEnabled:       boolean;
-    mainCardIDIsBackFace:     boolean;
-    mainCardIDIsCardFace:     boolean;
-    colorIdentityPercentages: ColorPercentages;
+  id: string
+  name: string
+  colors: string[]
+  format: string
+  authors: CreatedByUser[]
+  bracket: number
+  isLegal: boolean
+  hubNames: any[]
+  isShared: boolean
+  publicID: string
+  hasPrimer: boolean
+  likeCount: number
+  publicURL: string
+  viewCount: number
+  commanders: Commander[]
+  mainCardID: string
+  visibility: string
+  autoBracket: number
+  commentCount: number
+  createdAtUTC: Date
+  bookmarkCount: number
+  colorIdentity: string[]
+  createdByUser: CreatedByUser
+  authorsCanEdit: boolean
+  ignoreBrackets: boolean
+  mainboardCount: number
+  sideboardCount: number
+  maybeboardCount: number
+  sfwCommentCount: number
+  colorPercentages: ColorPercentages
+  lastUpdatedAtUTC: Date
+  areCommentsEnabled: boolean
+  mainCardIDIsBackFace: boolean
+  mainCardIDIsCardFace: boolean
+  colorIdentityPercentages: ColorPercentages
 }
 
 export interface Commander {
-    id:                    string;
-    name:                  string;
-    imageCardID:           string;
-    uniqueCardID:          string;
-    imageCardIDIsCardFace: boolean;
+  id: string
+  name: string
+  imageCardID: string
+  uniqueCardID: string
+  imageCardIDIsCardFace: boolean
 }
