@@ -126,14 +126,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Check roast credits — possession of a credit is sufficient to submit
-    const currentMonth = new Date()
-    currentMonth.setDate(1)
-    currentMonth.setHours(0, 0, 0, 0)
-    const monthString = currentMonth.toISOString().split('T')[0]
-
     const { data: userCredits, error: creditsError } = await supabase
       .from('user_credits')
-      .select('credits, last_granted')
+      .select('credits')
       .eq('user_id', user.id)
       .single()
 
@@ -153,38 +148,7 @@ export async function POST(request: NextRequest) {
 
     // Extract roast credits from JSONB structure
     const credits = userCredits?.credits as { deck?: number; roast?: number } | null
-    const lastGranted = userCredits?.last_granted as { deck?: string; roast?: string } | null
-
-    // Check if credits need to be refreshed for current month
-    const lastRoastGrant = lastGranted?.roast
-    const needsRefresh = !lastRoastGrant || lastRoastGrant < monthString
-
-    // Roast credits: 1 per month for eligible tiers
-    const eligibleTiers = ['Emissary', 'Duke', 'Wizard', 'ArchMage']
-    const monthlyAllocation = eligibleTiers.includes(profile.patreon_tier) ? 1 : 0
-
-    let roastCredits = credits?.roast ?? 0
-
-    // If credits need refresh and user is eligible, reset to monthly allocation
-    if (needsRefresh && monthlyAllocation > 0) {
-      const newCredits = { ...credits, roast: (credits?.roast ?? 0) + monthlyAllocation }
-      const newLastGranted = { ...lastGranted, roast: monthString }
-
-      const { error: refreshError } = await supabase
-        .from('user_credits')
-        .upsert({
-          user_id: user.id,
-          credits: newCredits,
-          last_granted: newLastGranted,
-          updated_at: new Date().toISOString(),
-        })
-
-      if (refreshError) {
-        logger.error('Failed to refresh roast credits', refreshError, { userId: user.id })
-      } else {
-        roastCredits = newCredits.roast
-      }
-    }
+    const roastCredits = credits?.roast ?? 0
 
     if (roastCredits <= 0) {
       return NextResponse.json<SubmissionResponse>(
