@@ -188,48 +188,6 @@ export type Database = {
         }
         Relationships: []
       }
-      deck_process_queue: {
-        Row: {
-          attempts: number | null
-          claimed_at: string | null
-          claimed_by: string | null
-          created_at: string | null
-          deck_name: string | null
-          last_error: string | null
-          moxfield_deck_id: string
-          priority: number | null
-          processed_at: string | null
-          public_id: string
-          status: string | null
-        }
-        Insert: {
-          attempts?: number | null
-          claimed_at?: string | null
-          claimed_by?: string | null
-          created_at?: string | null
-          deck_name?: string | null
-          last_error?: string | null
-          moxfield_deck_id: string
-          priority?: number | null
-          processed_at?: string | null
-          public_id: string
-          status?: string | null
-        }
-        Update: {
-          attempts?: number | null
-          claimed_at?: string | null
-          claimed_by?: string | null
-          created_at?: string | null
-          deck_name?: string | null
-          last_error?: string | null
-          moxfield_deck_id?: string
-          priority?: number | null
-          processed_at?: string | null
-          public_id?: string
-          status?: string | null
-        }
-        Relationships: []
-      }
       deck_submissions: {
         Row: {
           bracket: string | null
@@ -414,33 +372,6 @@ export type Database = {
           id?: string
           token_count?: number | null
           updated_at?: string | null
-        }
-        Relationships: []
-      }
-      image_cache_queue: {
-        Row: {
-          attempts: number | null
-          card_id: string
-          created_at: string | null
-          last_error: string | null
-          processed_at: string | null
-          status: string | null
-        }
-        Insert: {
-          attempts?: number | null
-          card_id: string
-          created_at?: string | null
-          last_error?: string | null
-          processed_at?: string | null
-          status?: string | null
-        }
-        Update: {
-          attempts?: number | null
-          card_id?: string
-          created_at?: string | null
-          last_error?: string | null
-          processed_at?: string | null
-          status?: string | null
         }
         Relationships: []
       }
@@ -891,16 +822,6 @@ export type Database = {
         }
         Relationships: []
       }
-      deck_process_queue_stats: {
-        Row: {
-          avg_attempts: number | null
-          count: number | null
-          newest: string | null
-          oldest: string | null
-          status: string | null
-        }
-        Relationships: []
-      }
       decks_enhanced: {
         Row: {
           author: string | null
@@ -1185,14 +1106,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      claim_cache_batch: { Args: { batch_size?: number }; Returns: Json }
-      claim_deck_batch: {
-        Args: { batch_size?: number; worker_id?: string }
-        Returns: Json
-      }
-      cleanup_deck_queue: { Args: { older_than_hours?: number }; Returns: Json }
-      complete_cache_batch: { Args: { card_ids: string[] }; Returns: Json }
-      complete_deck_batch: { Args: { deck_ids: string[] }; Returns: Json }
       consume_credit: {
         Args: { p_amount?: number; p_credit_type: string; p_user_id: string }
         Returns: number
@@ -1204,17 +1117,7 @@ export type Database = {
           user_id: string
         }[]
       }
-      enqueue_cards_for_caching: { Args: { card_ids: string[] }; Returns: Json }
-      enqueue_decks_for_processing: { Args: { decks: Json }; Returns: Json }
       exec_sql: { Args: { query: string }; Returns: Json }
-      fail_cache_batch: {
-        Args: { card_ids: string[]; error_msg: string }
-        Returns: Json
-      }
-      fail_deck_batch: {
-        Args: { deck_ids: string[]; error_msg: string }
-        Returns: Json
-      }
       get_tier_monthly_credits: {
         Args: { tier: string }
         Returns: {
@@ -1239,10 +1142,6 @@ export type Database = {
       import_deck_from_jsonb: {
         Args: { deck_jsonb: Json; deck_moxfield_id: string }
         Returns: string
-      }
-      increment_cache_attempts: {
-        Args: { attempt_time: string; card_id: string; error_msg: string }
-        Returns: undefined
       }
       is_admin_user: { Args: never; Returns: boolean }
       parse_date: { Args: { p_text: string }; Returns: string }
@@ -1326,10 +1225,6 @@ export type Database = {
           p_user_id: string
         }
         Returns: boolean
-      }
-      release_stale_deck_claims: {
-        Args: { stale_minutes?: number }
-        Returns: Json
       }
       search_docs: {
         Args: {

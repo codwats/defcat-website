@@ -147,7 +147,7 @@ export async function PATCH(
         // Check if card exists
         const { data: existingCard } = await supabase
           .from('cards')
-          .select('id, scryfall_id, cached_image_url')
+          .select('id')
           .eq('scryfall_id', commander.scryfall_id)
           .single()
 
@@ -197,8 +197,6 @@ export async function PATCH(
           }
 
           newCardIds.push(newCard.id)
-        } else if (!existingCard.cached_image_url) {
-          newCardIds.push(existingCard.id)
         }
       }
     }
@@ -235,30 +233,12 @@ export async function PATCH(
       )
     }
 
-    if (newCardIds.length > 0) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-      const cacheUrl = `${supabaseUrl}/functions/v1/cache-images`
-
-      fetch(cacheUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          cardIds: newCardIds,
-        }),
-      }).catch(err => {
-        console.warn('Failed to trigger image caching:', err)
-      })
-    }
-
     return NextResponse.json({
       success: true,
       data: updatedDeck,
       newCardsCreated: commanders ? commanders.filter(c =>
         newCardIds.includes(c.scryfall_id)
       ).length : 0,
-      imageCacheTriggered: newCardIds.length > 0,
     })
   } catch (error) {
     console.error('Error in PATCH /api/admin/decks/[id]:', error)
